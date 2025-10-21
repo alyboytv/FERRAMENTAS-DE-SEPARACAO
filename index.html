@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Central de Ferramentas Online</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- JS Libraries for PDF tool -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdf-lib/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.7.1/jszip.min.js"></script>
+    <!-- JS Library for CSV tool (PapaParse) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .drop-zone {
+            border: 2px dashed #cbd5e1;
+            transition: background-color 0.2s, border-color 0.2s;
+        }
+        .drop-zone.dragover {
+            background-color: #e2e8f0;
+            border-color: #4f46e5;
+        }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border-left-color: #ffffff;
+            animation: spin 1s ease infinite;
+        }
+        /* Spinner from new CSV merger */
+        .loader {
+            border-top-color: #3498db;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Tab styling */
+        .tab-btn.active {
+            border-color: #4f46e5;
+            color: #4f46e5;
+            background-color: #eef2ff;
+        }
+        @keyframes fade-in-up {
+            from {
+                opacity: 0;
+                transform: scale(0.95) translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+        .animate-fade-in-up {
+            animation: fade-in-up 0.3s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="w-full max-w-3xl mx-auto bg-white rounded-xl shadow-lg my-8">
+        <!-- Tab Navigation -->
+        <div class="border-b border-gray-200">
+            <nav class="-mb-px flex gap-6 justify-center p-4">
+                <button id="tab-pdf-splitter" class="tab-btn active shrink-0 border-b-2 border-transparent px-3 pb-2 text-sm font-medium text-gray-500 hover:border-gray-300 hover:text-gray-700">
+                    Separador de PDF
+                </button>
+                <button id="tab-csv-merger" class="tab-btn shrink-0 border-b-2 border-transparent px-3 pb-2 text-sm font-medium text-gray-500 hover:border-gray-300 hover:text-gray-700">
+                    Mesclador de CSV
+                </button>
+            </nav>
+        </div>
+        <!-- Tool Containers -->
+        <div class="p-6 md:p-8">
+            <!-- PDF Splitter Tool -->
+            <div id="pdf-splitter-tool">
+                <div class="text-center mb-6">
+                    <h1 class="text-2xl md:text-3xl font-bold text-gray-800">Separador de PDF por Rota</h1>
+                    <p class="text-gray-500 mt-2">Carregue um ou mais PDFs, defina o padrão e baixe os arquivos separados.</p>
+                </div>
+                <!-- PDF Upload -->
+                <div class="mb-6">
+                    <label for="pdf-file-upload" class="block text-sm font-medium text-gray-700 mb-2">1. Escolha o(s) arquivo(s) PDF</label>
+                    <div id="pdf-drop-zone" class="drop-zone relative flex flex-col items-center justify-center w-full h-48 rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100">
+                        <div class="flex flex-col items-center justify-center pt-5 pb-6">
+                            <svg class="w-10 h-10 mb-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-4-4V6a4 4 0 014-4h10a4 4 0 014 4v6a4 4 0 01-4 4H7z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 16v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2m12-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                            <p class="mb-2 text-sm text-gray-500"><span class="font-semibold">Clique para carregar</span> ou arraste e solte</p>
+                            <p id="pdf-file-name" class="text-xs text-gray-500">Nenhum arquivo selecionado</p>
+                        </div>
+                        <input id="pdf-file-upload" type="file" class="opacity-0 absolute inset-0 w-full h-full" accept=".pdf" multiple />
+                    </div>
+                </div>
+                <!-- Regex Input -->
+                <div class="mb-6">
+                    <label for="regex-input" class="block text-sm font-medium text-gray-700">2. Padrão para encontrar o nome da rota (Regex)</label>
+                    <input type="text" id="regex-input" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm" value="(Rota\s+[A-Z]{2}_\d+|AM99_\d+)">
+                </div>
+                <!-- PDF Process Buttons -->
+                <div class="flex flex-col md:flex-row justify-center gap-4">
+                    <button id="pdf-process-btn" class="w-full md:w-auto flex items-center justify-center px-8 py-3 border border-transparent text-base font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300">
+                        <span id="pdf-process-btn-text">Separar PDFs</span>
+                        <div id="pdf-spinner" class="spinner hidden ml-2"></div>
+                    </button>
+                    <button id="pdf-reset-btn" class="w-full md:w-auto flex items-center justify-center px-8 py-3 border border-gray-300 text-base font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+                        Limpar
+                    </button>
+                </div>
+                <!-- PDF Log Area -->
+                <div id="pdf-log-container" class="mt-6 w-full bg-gray-800 text-white rounded-lg p-4 font-mono text-sm h-64 overflow-y-auto hidden">
+                    <div id="pdf-log-output"></div>
+                </div>
+            </div>
+            
+            <!-- CSV Merger Tool -->
+            <div id="csv-merger-tool" class="hidden">
+                 <!-- Header -->
+                 <div class="text-center mb-8">
+                     <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Mesclar Arquivos CSV</h1>
+                     <p class="text-gray-600 mt-2">Combine vários arquivos CSV em um único arquivo de forma rápida e fácil.</p>
+                 </div>
+
+                 <!-- Upload Area -->
+                 <div class="border-4 border-dashed border-gray-200 rounded-xl p-8 text-center bg-gray-50 transition-colors duration-300" id="drop-zone">
+                     <input type="file" id="csv-files" accept=".csv" multiple class="hidden">
+                     <label for="csv-files" class="cursor-pointer">
+                         <div class="flex flex-col items-center">
+                             <svg class="w-16 h-16 text-gray-400 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l-3 3m3-3l3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.33-2.33 3 3 0 013.75 5.25" />
+                             </svg>
+                             <p class="text-lg font-semibold text-gray-700">Arraste e solte os arquivos aqui</p>
+                             <p class="text-gray-500">ou</p>
+                             <span class="mt-2 inline-block bg-blue-600 text-white font-semibold px-6 py-2 rounded-lg shadow-sm hover:bg-blue-700 transition-colors duration-300">
+                                 Escolher Arquivos
+                             </span>
+                         </div>
+                     </label>
+                 </div>
+
+                 <!-- File List and Controls -->
+                 <div id="file-list-container" class="mt-6 hidden">
+                     <h3 class="font-semibold text-gray-700 mb-2">Arquivos Selecionados:</h3>
+                     <ul id="file-list" class="space-y-2"></ul>
+                 </div>
+
+                 <div class="mt-8 text-center">
+                     <button id="merge-button" class="bg-green-600 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:bg-green-700 transition-transform duration-200 transform hover:scale-105 disabled:bg-gray-400 disabled:cursor-not-allowed disabled:transform-none" disabled>
+                         Mesclar Arquivos
+                     </button>
+                 </div>
+
+                 <!-- Status and Download Area -->
+                 <div id="status-container" class="mt-6 text-center hidden">
+                     <div class="flex items-center justify-center space-x-2 text-gray-600">
+                         <div id="loader" class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-6 w-6 hidden"></div>
+                         <p id="status-message"></p>
+                     </div>
+                     <button id="download-button" class="mt-4 bg-blue-600 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:bg-blue-700 transition-transform duration-200 transform hover:scale-105 hidden">
+                         Baixar CSV Mesclado
+                     </button>
+                 </div>
+
+                 <footer class="text-center mt-8 text-gray-500 text-sm">
+                     <p>&copy; 2025 MELI-MESCLAGEM DE CSV. Todos os seus arquivos são processados localmente no seu navegador.</p>
+                 </footer>
+            </div>
+        </div>
+    </div>
+    <!-- Success Modal -->
+    <div id="success-modal" class="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white rounded-lg shadow-xl p-8 text-center max-w-sm mx-auto transform transition-all scale-95 opacity-0">
+            <svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="w-24 h-24 mx-auto mb-6"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+            <h2 id="modal-title" class="text-2xl font-bold text-green-600 mb-2">Sucesso!</h2>
+            <p id="modal-text" class="text-gray-600">Sua operação foi concluída.</p>
+            <button id="close-modal-btn" class="mt-6 w-full px-6 py-2 bg-indigo-600 text-white font-semibold rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">Fechar</button>
+        </div>
+    </div>
+
+    <script>
+        // Set the workerSrc for pdf.js for performance
+        pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.worker.min.js`;
+
+        // --- General App Logic ---
+        (() => {
+            // Tab Switching
+            const tabs = document.querySelectorAll('.tab-btn');
+            const tools = {
+                'tab-pdf-splitter': document.getElementById('pdf-splitter-tool'),
+                'tab-csv-merger': document.getElementById('csv-merger-tool'),
+            };
+
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    // Deactivate all tabs and hide all tools
+                    tabs.forEach(t => t.classList.remove('active'));
+                    Object.values(tools).forEach(tool => tool.classList.add('hidden'));
+                    
+                    // Activate the clicked tab and show its corresponding tool
+                    tab.classList.add('active');
+                    tools[tab.id].classList.remove('hidden');
+                });
+            });
+
+            // Modal Logic
+            const successModal = document.getElementById('success-modal');
+            const closeModalBtn = document.getElementById('close-modal-btn');
+            const modalTitle = document.getElementById('modal-title');
+            const modalText = document.getElementById('modal-text');
+            const modalDialog = successModal.querySelector('div');
+
+            window.showSuccessMessage = (title, message) => {
+                modalTitle.textContent = title;
+                modalText.textContent = message;
+                successModal.classList.remove('hidden');
+                modalDialog.classList.add('animate-fade-in-up');
+            };
+
+            closeModalBtn.addEventListener('click', () => {
+                successModal.classList.add('hidden');
+                modalDialog.classList.remove('animate-fade-in-up');
+            });
+        })();
+
+        // --- PDF Splitter Logic ---
+        (() => {
+            const fileUpload = document.getElementById('pdf-file-upload');
+            const dropZone = document.getElementById('pdf-drop-zone');
+            const fileNameDisplay = document.getElementById('pdf-file-name');
+            const regexInput = document.getElementById('regex-input');
+            const processBtn = document.getElementById('pdf-process-btn');
+            const processBtnText = document.getElementById('pdf-process-btn-text');
+            const spinner = document.getElementById('pdf-spinner');
+            const resetBtn = document.getElementById('pdf-reset-btn');
+            const logContainer = document.getElementById('pdf-log-container');
+            const logOutput = document.getElementById('pdf-log-output');
+
+            let pdfFiles = [];
+            
+            dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+            dropZone.addEventListener('dragleave', (e) => { e.preventDefault(); dropZone.classList.remove('dragover'); });
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('dragover');
+                if (e.dataTransfer.files.length > 0) {
+                    fileUpload.files = e.dataTransfer.files;
+                    handleFileSelect({ target: fileUpload });
+                }
+            });
+            fileUpload.addEventListener('change', handleFileSelect);
+
+            function handleFileSelect(event) {
+                pdfFiles = Array.from(event.target.files).filter(file => file.type === 'application/pdf');
+                fileNameDisplay.textContent = pdfFiles.length > 0 ? `${pdfFiles.length} arquivo(s) selecionado(s)` : 'Nenhum arquivo selecionado';
+            }
+            
+            function resetTool() {
+                pdfFiles = [];
+                fileUpload.value = '';
+                fileNameDisplay.textContent = 'Nenhum arquivo selecionado';
+                logContainer.classList.add('hidden');
+                logOutput.innerHTML = '';
+                setProcessingState(false);
+            }
+            resetBtn.addEventListener('click', resetTool);
+
+            function readFileAsArrayBuffer(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = event => resolve(event.target.result);
+                    reader.onerror = error => reject(error);
+                    reader.readAsArrayBuffer(file);
+                });
+            }
+
+            processBtn.addEventListener('click', async () => {
+                if (pdfFiles.length === 0) { logMessage('Por favor, selecione um ou mais arquivos PDF.', 'error'); return; }
+                if (!regexInput.value) { logMessage('Por favor, forneça uma expressão regular.', 'error'); return; }
+
+                setProcessingState(true);
+                clearLog();
+                logMessage('Iniciando o processo...');
+                const zip = new JSZip();
+
+                try {
+                    for (const file of pdfFiles) {
+                        logMessage(`--- Processando: ${file.name} ---`, 'info');
+                        const arrayBuffer = await readFileAsArrayBuffer(file);
+                        const routes = await findRoutesInPdf(arrayBuffer, regexInput.value);
+                        if (routes.length === 0) {
+                            logMessage(`Nenhuma rota encontrada em ${file.name}.`, 'warning');
+                            continue;
+                        }
+                        logMessage(`Encontradas ${routes.length} rotas.`, 'success');
+                        const totalPages = (await pdfjsLib.getDocument({ data: arrayBuffer }).promise).numPages;
+                        const finalRoutes = calculatePageRanges(routes, totalPages);
+                        await addPdfsToZip(zip, arrayBuffer, finalRoutes);
+                    }
+                    if (Object.keys(zip.files).length > 0) {
+                        logMessage('Gerando arquivo ZIP final...', 'success');
+                        const zipBlob = await zip.generateAsync({ type: 'blob' });
+                        downloadBlob(zipBlob, 'rotas_separadas.zip');
+                        showSuccessMessage('Sucesso!', 'Seu arquivo ZIP com os PDFs separados está pronto.');
+                    } else {
+                        logMessage('Nenhum PDF foi gerado pois nenhuma rota foi encontrada.', 'error');
+                    }
+                } catch (error) {
+                    logMessage(`Ocorreu um erro: ${error.message}`, 'error');
+                    console.error(error);
+                } finally {
+                    setProcessingState(false);
+                }
+            });
+
+            function setProcessingState(isProcessing) {
+                processBtn.disabled = isProcessing;
+                resetBtn.disabled = isProcessing;
+                processBtnText.textContent = isProcessing ? 'Processando...' : 'Separar PDFs';
+                spinner.classList.toggle('hidden', !isProcessing);
+            }
+
+            function logMessage(message, type = 'info') {
+                logContainer.classList.remove('hidden');
+                const p = document.createElement('p');
+                const typeClasses = {
+                    success: 'text-green-400', error: 'text-red-400',
+                    warning: 'text-yellow-400', info: 'text-gray-300'
+                };
+                p.className = `py-1 ${typeClasses[type] || typeClasses.info}`;
+                p.textContent = `> ${message}`;
+                logOutput.appendChild(p);
+                logContainer.scrollTop = logContainer.scrollHeight;
+            }
+
+            function clearLog() { logOutput.innerHTML = ''; }
+
+            async function findRoutesInPdf(arrayBuffer, regexPattern) {
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                const routes = [];
+                const regex = new RegExp(regexPattern);
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const textContent = await page.getTextContent();
+                    const pageText = textContent.items.map(item => item.str).join(' ');
+                    const match = pageText.match(regex);
+                    if (match) {
+                        const routeName = (match[1] || match[0]).replace(/[\s/\\?%*:|"<>]/g, '_');
+                        if (!routes.some(r => r.startPage === i - 1)) {
+                            routes.push({ name: routeName, startPage: i - 1 });
+                        }
+                    }
+                }
+                return routes;
+            }
+
+            function calculatePageRanges(routes, totalPages) {
+                routes.sort((a, b) => a.startPage - b.startPage);
+                return routes.map((route, i) => ({
+                    ...route,
+                    endPage: (i < routes.length - 1) ? routes[i + 1].startPage - 1 : totalPages - 1
+                }));
+            }
+
+            async function addPdfsToZip(zip, originalArrayBuffer, routes) {
+                const { PDFDocument } = PDFLib;
+                const originalPdf = await PDFDocument.load(originalArrayBuffer);
+                for (const route of routes) {
+                    if (route.startPage > route.endPage) continue;
+                    const newPdf = await PDFDocument.create();
+                    const pageIndices = Array.from({ length: route.endPage - route.startPage + 1 }, (_, k) => k + route.startPage);
+                    if (pageIndices.length > 0) {
+                        const copiedPages = await newPdf.copyPages(originalPdf, pageIndices);
+                        copiedPages.forEach(page => newPdf.addPage(page));
+                        const pdfBytes = await newPdf.save();
+                        let newFileName = `${route.name}.pdf`;
+                        if (zip.file(newFileName)) {
+                            let count = 1;
+                            do { newFileName = `${route.name}_(${count++}).pdf`; } while (zip.file(newFileName));
+                        }
+                        zip.file(newFileName, pdfBytes);
+                    }
+                }
+            }
+
+            function downloadBlob(blob, filename) {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+        })();
+
+        // --- CSV Merger Logic (New Version) ---
+        (() => {
+             const dropZone = document.getElementById('drop-zone');
+             const fileInput = document.getElementById('csv-files');
+             const fileListContainer = document.getElementById('file-list-container');
+             const fileList = document.getElementById('file-list');
+             const mergeButton = document.getElementById('merge-button');
+             const statusContainer = document.getElementById('status-container');
+             const loader = document.getElementById('loader');
+             const statusMessage = document.getElementById('status-message');
+             const downloadButton = document.getElementById('download-button');
+
+             let mergedCsvContent = null;
+
+             // --- Drag and Drop Logic ---
+             dropZone.addEventListener('dragover', (e) => {
+                 e.preventDefault();
+                 dropZone.classList.add('border-blue-500', 'bg-blue-50');
+             });
+
+             dropZone.addEventListener('dragleave', () => {
+                 dropZone.classList.remove('border-blue-500', 'bg-blue-50');
+             });
+
+             dropZone.addEventListener('drop', (e) => {
+                 e.preventDefault();
+                 dropZone.classList.remove('border-blue-500', 'bg-blue-50');
+                 fileInput.files = e.dataTransfer.files;
+                 handleFileSelection();
+             });
+
+             fileInput.addEventListener('change', handleFileSelection);
+
+             // --- File Handling ---
+             function handleFileSelection() {
+                 resetUI();
+                 const files = fileInput.files;
+                 if (files.length === 0) return;
+
+                 fileListContainer.classList.remove('hidden');
+                 
+                 fileList.innerHTML = ''; 
+
+                 Array.from(files).forEach(file => {
+                     const li = document.createElement('li');
+                     li.className = 'flex items-center justify-between bg-gray-100 p-2 rounded-md';
+                     li.innerHTML = `
+                         <span class="text-sm text-gray-800">${file.name}</span>
+                         <span class="text-xs text-gray-500">${(file.size / 1024).toFixed(2)} KB</span>
+                     `;
+                     fileList.appendChild(li);
+                 });
+
+                 if (files.length > 1) {
+                     mergeButton.disabled = false;
+                 } else {
+                     mergeButton.disabled = true;
+                     statusContainer.classList.remove('hidden');
+                     statusMessage.textContent = 'Por favor, selecione pelo menos 2 arquivos CSV.';
+                 }
+             }
+
+             function resetUI() {
+                 fileList.innerHTML = '';
+                 fileListContainer.classList.add('hidden');
+                 statusContainer.classList.add('hidden');
+                 downloadButton.classList.add('hidden');
+                 loader.classList.add('hidden');
+                 statusMessage.textContent = '';
+                 mergeButton.disabled = true;
+                 mergedCsvContent = null;
+             }
+
+             mergeButton.addEventListener('click', async () => {
+                 statusContainer.classList.remove('hidden');
+                 loader.classList.remove('hidden');
+                 statusMessage.textContent = 'Lendo e processando arquivos...';
+                 mergeButton.disabled = true;
+                 downloadButton.classList.add('hidden');
+
+                 const files = Array.from(fileInput.files);
+
+                 const readFile = (file) => {
+                     return new Promise((resolve, reject) => {
+                         Papa.parse(file, {
+                             header: true,
+                             skipEmptyLines: true,
+                             transformHeader: header => header.trim(),
+                             complete: (results) => {
+                                 if (results.errors.length > 0) {
+                                     console.error("Erros de análise no arquivo:", file.name, results.errors);
+                                 }
+                                 resolve({ headers: results.meta.fields || [], data: results.data });
+                             },
+                             error: (error) => {
+                                 reject(new Error(`Erro ao analisar o arquivo ${file.name}: ${error.message}`));
+                             }
+                         });
+                     });
+                 };
+
+                 try {
+                     const parsedFiles = await Promise.all(files.map(readFile));
+                     statusMessage.textContent = 'Mesclando dados...';
+
+                     const headerMap = new Map();
+                     parsedFiles.forEach(fileResult => {
+                         fileResult.headers.forEach(header => {
+                            const lowerHeader = header.toLowerCase().trim();
+                             if (lowerHeader && !headerMap.has(lowerHeader)) {
+                                 headerMap.set(lowerHeader, header);
+                             }
+                         });
+                     });
+                     const mergedHeaders = Array.from(headerMap.values());
+                     
+                     const allData = parsedFiles.flatMap(fileResult => fileResult.data);
+                     
+                     mergedCsvContent = Papa.unparse({
+                         fields: mergedHeaders,
+                         data: allData
+                     });
+
+                     loader.classList.add('hidden');
+                     statusMessage.textContent = 'Arquivos mesclados com sucesso!';
+                     downloadButton.classList.remove('hidden');
+
+                 } catch (error) {
+                     console.error("Erro ao processar os arquivos:", error);
+                     loader.classList.add('hidden');
+                     statusMessage.textContent = 'Ocorreu um erro. Por favor, verifique a formatação dos arquivos CSV.';
+                     statusMessage.classList.add('text-red-500');
+                 }
+             });
+
+             downloadButton.addEventListener('click', () => {
+                 if (!mergedCsvContent) return;
+
+                 const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
+                 const blob = new Blob([bom, mergedCsvContent], { type: 'text/csv;charset=utf-8;' });
+                 const link = document.createElement('a');
+                 const url = URL.createObjectURL(blob);
+                 
+                 link.setAttribute('href', url);
+                 link.setAttribute('download', 'arquivos_mesclados.csv');
+                 link.style.visibility = 'hidden';
+                 
+                 document.body.appendChild(link);
+                 link.click();
+                 document.body.removeChild(link);
+                 
+                 URL.revokeObjectURL(url);
+             });
+        })();
+    </script>
+</body>
+</html>
+
